@@ -1,0 +1,331 @@
+/* Katalog publik — memakai token dari style.css */
+.catalog-page {
+  background: var(--bg);
+}
+
+.cat-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px max(clamp(16px, 4vw, 32px), calc((100vw - 1180px) / 2));
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  border-bottom: 1px solid var(--line);
+}
+
+.cat-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 800;
+  font-size: 1.08rem;
+  letter-spacing: -.02em;
+}
+.cat-brand > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat-mark {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--primary-strong);
+  color: var(--bg);
+}
+.cat-mark svg { width: 21px; height: 21px; }
+
+.cat-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+}
+.cat-header-right .chip {
+  max-width: 190px;
+}
+@media (max-width: 480px) {
+  .cat-header-right .chip { display: none; }
+}
+
+.cat-main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(20px, 4vw, 38px) clamp(16px, 4vw, 32px) 56px;
+}
+
+.cat-intro {
+  max-width: 64ch;
+  margin-bottom: clamp(18px, 3vw, 28px);
+}
+.cat-title {
+  margin: 0;
+  font-size: clamp(1.6rem, 1.2rem + 2vw, 2.25rem);
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.cat-lead {
+  margin: 8px 0 0;
+  color: var(--text-soft);
+  font-size: .95rem;
+  white-space: pre-wrap;
+}
+
+.cat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.cat-toolbar .search-wrap {
+  flex: 1 1 260px;
+}
+.cat-count {
+  color: var(--text-soft);
+  font-size: .84rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 14px;
+  scrollbar-width: none;
+}
+.cat-chips::-webkit-scrollbar { display: none; }
+.cat-chip {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--text-soft);
+  font-family: inherit;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .16s, color .16s, border-color .16s;
+}
+.cat-chip:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.cat-chip.active {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  color: var(--primary-strong);
+}
+
+.cat-grid {
+  display: grid;
+  gap: clamp(12px, 2vw, 18px);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+}
+@media (max-width: 640px) {
+  .cat-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+}
+
+.cat-card {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+  box-shadow: none;
+}
+.cat-card:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.cat-card .item-thumb {
+  aspect-ratio: 1 / 1;
+}
+.cat-card.is-sold .item-thumb img {
+  filter: saturate(.45);
+  opacity: .78;
+}
+.cat-card.is-sold .item-name {
+  color: var(--text-soft);
+}
+
+.cat-thumb .cat-photo-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--text-soft);
+  background: var(--soft);
+}
+.cat-photo-empty svg {
+  width: 40px;
+  height: 40px;
+}
+
+.cat-status {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+.cat-status.sold {
+  background: var(--danger-soft);
+  color: color-mix(in srgb, var(--danger) 45%, var(--text));
+}
+
+.cat-price {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--primary-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+#cat-empty,
+#cat-error {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  margin-top: 8px;
+}
+
+/* ---------- Detail ---------- */
+.cat-detail-overlay .modal.cat-detail {
+  max-width: 900px;
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  position: relative;
+  max-height: min(90vh, 760px);
+}
+
+.cat-detail-gallery {
+  background: var(--card-2);
+  min-height: 280px;
+  overflow-y: auto;
+  padding: clamp(14px, 2.4vw, 22px);
+}
+.cat-detail-gallery .cat-gallery-main {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius);
+  border: 0;
+  box-shadow: none;
+  cursor: default;
+}
+.cat-detail-gallery .cat-gallery-main img {
+  object-fit: contain;
+}
+.cat-detail-gallery .gallery-thumbs {
+  margin-top: 10px;
+}
+
+.cat-detail-body {
+  padding: clamp(20px, 3.4vw, 30px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.cat-detail-name {
+  margin: 12px 0 6px;
+  font-size: clamp(1.3rem, 1.05rem + 1.4vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+}
+.cat-detail-price {
+  font-size: clamp(1.25rem, 1rem + 1.2vw, 1.55rem);
+  font-weight: 800;
+  color: var(--primary-strong);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 12px;
+}
+.cat-detail-desc {
+  margin: 0 0 18px;
+  color: var(--text-soft);
+  font-size: .92rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.cat-wa-cta {
+  width: 100%;
+  margin-top: auto;
+}
+
+.cat-detail-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--text);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(6px);
+}
+.cat-detail-close:hover { background: var(--hover); }
+
+@media (max-width: 760px) {
+  .cat-detail-overlay .modal.cat-detail {
+    grid-template-columns: 1fr;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .cat-detail-gallery {
+    padding: 14px 14px 0;
+    min-height: 0;
+  }
+  .cat-detail-gallery .cat-gallery-main {
+    aspect-ratio: 1 / 1;
+  }
+  .cat-detail-body {
+    padding: 18px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+    overflow: visible;
+  }
+  .cat-wa-cta { margin-top: 8px; }
+}
+
+.cat-footer {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px clamp(16px, 4vw, 32px) 36px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--text-soft);
+  font-size: .8rem;
+  border-top: 1px solid var(--line);
+}
+
+/* Warna chip dan tombol utama sudah diatur di style.css dengan campuran --text. */
+
+.cat-detail-body .hint {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: .9rem;
+}

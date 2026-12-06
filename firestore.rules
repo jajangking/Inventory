@@ -1,0 +1,42 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Pemilik katalog disimpan di public_config/site.
+    // Dokumen ini dibuat saat pemilik pertama kali menyimpan profil atau menerbitkan barang.
+    function publicOwner() {
+      return get(/databases/$(database)/documents/public_config/site).data.ownerUid;
+    }
+
+    function canWritePublic() {
+      return signedIn() && publicOwner() == request.auth.uid;
+    }
+
+    // Data privat: hanya pemilik akun.
+    match /users/{uid}/{document=**} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Profil katalog publik. Dibaca semua orang, ditulis hanya pemilik.
+    match /public_config/site {
+      allow read: if true;
+      allow create: if signedIn();
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Barang yang sengaja diterbitkan ke katalog publik.
+    match /public_items/{itemId} {
+      allow read: if true;
+      allow write: if canWritePublic();
+
+      match /photos/{photoId} {
+        allow read: if true;
+        allow write: if canWritePublic();
+      }
+    }
+  }
+}

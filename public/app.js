@@ -13,6 +13,7 @@ import {
   createLoan, returnLoan, deleteLoan,
   addCategory, addLocation, renameCategory, renameLocation, deleteCategory, deleteLocation,
   importBackup, loadSampleData,
+  publishItem, unpublishItem, getPublicConfig, savePublicConfig,
 } from './firebase.js';
 
 // ---------------- utils ----------------
@@ -294,6 +295,74 @@ function adjustModal(item) {
   });
 }
 
+/** Modal terbitkan / perbarui tayangan katalog publik. */
+function publishModal(it) {
+  return new Promise((resolve) => {
+    const start = it.published
+      ? Number(it.publicPrice || 0)
+      : Number(it.total_value || it.value || 0);
+    openModal(`
+      <h3>${it.published ? 'Perbarui tayangan' : 'Terbitkan ke katalog publik'}</h3>
+      <p>Yang tampil di katalog: nama, deskripsi, kategori, kondisi, harga, status, dan foto. Lokasi dan catatan pribadi tidak ikut.</p>
+      <div class="field"><label>Harga tayang (Rp)</label>
+        <input class="input" id="pub-price" inputmode="numeric" value="${start ? start.toLocaleString('id-ID') : ''}" placeholder="0" />
+        <span class="hint">Harga ini yang tampil di katalog. Kosongkan untuk "Tanya harga".</span></div>
+      <div class="field"><label>Status</label>
+        <select class="input" id="pub-status">
+          <option value="tersedia" ${it.publicStatus !== 'terjual' ? 'selected' : ''}>Tersedia</option>
+          <option value="terjual" ${it.publicStatus === 'terjual' ? 'selected' : ''}>Terjual</option>
+        </select></div>
+      <div class="modal-actions">
+        <button class="btn btn-outline" id="pub-cancel">Batal</button>
+        <button class="btn btn-primary" id="pub-ok">${it.published ? 'Perbarui' : 'Terbitkan'}</button>
+      </div>`);
+
+    const price = $('#pub-price');
+    const digits = () => Number(price.value.replace(/\D/g, '')) || 0;
+    price.addEventListener('input', () => {
+      const n = digits();
+      price.value = n ? n.toLocaleString('id-ID') : '';
+    });
+    const done = (v) => { closeModal(); resolve(v); };
+    $('#pub-cancel').onclick = () => done(null);
+    $('#pub-ok').onclick = () => done({ price: digits(), status: $('#pub-status').value });
+    price.focus();
+    price.select();
+  });
+}
+
+/** Salin item + foto ke koleksi publik, lalu tandai item privat sudah tayang. */
+async function publishFlow(it) {
+  const res = await publishModal(it);
+  if (!res) return;
+
+  try {
+    const srcs = (await loadPhotos(it.photoRefs)).filter(Boolean);
+    const primary = srcs[it.primaryPhotoIndex] || srcs[0] || '';
+    const cover = primary ? await makeCover(primary) : '';
+
+    await withLoading('Menerbitkan ke katalog...', async () => {
+      await publishItem(it, {
+        price: res.price,
+        status: res.status,
+        photos: srcs.slice(0, 10),
+        cover,
+      });
+      await updateItem(it.id, {
+        published: true,
+        publicPrice: res.price,
+        publicStatus: res.status,
+      });
+    });
+
+    await refreshMeta();
+    toast('Barang tayang di katalog publik.');
+    viewItemDetail(it.id);
+  } catch (err) {
+    toast(friendlyError(err), 'error');
+  }
+}
+
 function downloadFile(content, filename, type) {
   const blob = new Blob([content], { type });
   const a = document.createElement('a');
@@ -377,6 +446,28 @@ async function processImage(file) {
   }
 }
 
+/** Buat thumbnail kecil untuk kartu katalog publik. */
+function makeCover(dataUrl, maxDim = 640, quality = 0.7) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 // ---------------- router ----------------
 function navigate(hash) { location.hash = hash; }
 
@@ -452,6 +543,7 @@ function viewSignIn() {
       <h2 style="margin:0 0 4px;font-size:20px">Catatan barang pribadi</h2>
       <p class="auth-sub">Nilai, qty, lokasi penyimpanan, foto, dan timestamp — semua tersimpan aman di akun Google kamu.</p>
       <button class="btn btn-google" id="google-btn">${ICONS.google}<span>Masuk dengan Google</span></button>
+      <a class="btn btn-outline" href="/katalog.html" style="width:100%;margin-top:10px">Lihat katalog publik ↗</a>
       <div id="auth-msg" class="hint" style="margin-top:14px;text-align:center"></div>
     </div>
   </div>`;
@@ -960,6 +1052,19 @@ async function viewItemDetail(id) {
         </div>
 
         <div class="card card-pad section-gap">
+          <h3 class="card-title">Katalog Publik 🌐</h3>
+          ${it.published ? `
+            <p class="page-sub" style="margin-top:0">Tayang dengan harga <b>${it.publicPrice > 0 ? fmtIDR(it.publicPrice) : 'Tanya harga'}</b> · status ${esc(it.publicStatus || 'tersedia')}.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <a class="btn btn-outline btn-sm" href="/katalog.html#/item/${encodeURIComponent(it.id)}" target="_blank" rel="noopener">Lihat di katalog ↗</a>
+              <button class="btn btn-outline btn-sm" id="pub-refresh">Perbarui tayangan</button>
+              <button class="btn btn-danger btn-sm" id="pub-remove">Tarik dari katalog</button>
+            </div>` : `
+            <p class="page-sub" style="margin-top:0">Barang ini belum tampil di katalog publik.</p>
+            <button class="btn btn-primary btn-sm" id="pub-publish" style="margin-top:12px">Terbitkan ke katalog</button>`}
+        </div>
+
+        <div class="card card-pad section-gap">
           <h3 class="card-title">Riwayat Stok 📜</h3>
           <div class="move-list">${moveHtml}</div>
           <button class="btn btn-outline btn-sm" id="q-adjust" style="margin-top:14px">＋ Penyesuaian Manual</button>
@@ -1052,6 +1157,30 @@ async function viewItemDetail(id) {
       viewItemDetail(id);
     } catch (err) { toast(friendlyError(err), 'error'); setBtnLoading(b, false); }
   }));
+
+  // ---- katalog publik ----
+  $('#pub-publish')?.addEventListener('click', () => publishFlow(it));
+  $('#pub-refresh')?.addEventListener('click', () => publishFlow(it));
+  $('#pub-remove')?.addEventListener('click', async () => {
+    if (!await confirmModal({
+      title: 'Tarik dari katalog?', danger: true, confirmText: 'Tarik',
+      message: `"${it.name}" akan hilang dari katalog publik.`,
+    })) return;
+    const btn = $('#pub-remove');
+    setBtnLoading(btn, true, 'Menarik...');
+    try {
+      await withLoading('Menarik dari katalog...', async () => {
+        await unpublishItem(it.id);
+        await updateItem(it.id, { published: false });
+      });
+      await refreshMeta();
+      toast('Barang ditarik dari katalog.');
+      viewItemDetail(id);
+    } catch (err) {
+      toast(friendlyError(err), 'error');
+      setBtnLoading(btn, false);
+    }
+  });
 
   $('#del-btn').addEventListener('click', async () => {
     if (!await confirmModal({ title: 'Hapus barang?', message: `"${it.name}" akan dihapus permanen beserta fotonya.` })) return;
@@ -1491,6 +1620,15 @@ function viewStats() {
 async function viewSettings() {
   renderViewLoading('Memuat pengaturan...');
   const items = state.items;
+  let pub = null;
+  let pubError = false;
+  try {
+    pub = await getPublicConfig();
+  } catch {
+    pubError = true;
+  }
+  const publishedCount = items.filter((i) => i.published).length;
+  const publicUrl = `${location.origin}/katalog.html`;
   const catCount = (name) => items.filter((i) => i.category === name).length;
   const locCount = (name) => items.filter((i) => i.location === name).length;
 
@@ -1538,6 +1676,38 @@ async function viewSettings() {
           <button class="btn btn-primary" type="submit">Tambah</button>
         </form>
       </div>
+    </div>
+
+    <div class="card card-pad section-gap">
+      <h3 class="card-title">Katalog Publik 🌐</h3>
+      <p class="page-sub" style="margin-top:0">
+        Hanya barang yang kamu terbitkan yang tampil di <a href="/katalog.html" target="_blank" rel="noopener">katalog publik</a>.
+        ${publishedCount ? `${publishedCount} barang tayang.` : 'Belum ada barang yang tayang.'}
+      </p>
+      ${pubError ? '<p class="page-sub" style="color:var(--danger)">Profil publik gagal dimuat. Muat ulang halaman sebelum menyimpan.</p>' : ''}
+      <form id="public-form">
+        <div class="form-row">
+          <div class="field"><label>Nama penjual</label>
+            <input class="input" name="sellerName" maxlength="80" value="${esc(pub?.sellerName || '')}" placeholder="Nama toko atau nama kamu" /></div>
+          <div class="field"><label>WhatsApp</label>
+            <input class="input" name="whatsapp" inputmode="tel" value="${esc(pub?.whatsapp || '')}" placeholder="08xx atau 62xx" /></div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label>Area</label>
+            <input class="input" name="area" maxlength="80" value="${esc(pub?.area || '')}" placeholder="mis. Bandung, Cibiru" /></div>
+          <div class="field"><label>Link katalog</label>
+            <div style="display:flex;gap:8px">
+              <input class="input" id="public-url" value="${esc(publicUrl)}" readonly />
+              <button type="button" class="btn btn-outline btn-sm" id="copy-public-url">Salin</button>
+            </div></div>
+        </div>
+        <div class="field"><label>Kalimat pembuka (opsional)</label>
+          <textarea class="input" name="intro" maxlength="240" placeholder="Satu atau dua kalimat faktual tentang katalog ini.">${esc(pub?.intro || '')}</textarea></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+          <a class="btn btn-outline" href="/katalog.html" target="_blank" rel="noopener">Buka katalog ↗</a>
+          <button class="btn btn-primary" type="submit" id="public-save" ${pubError ? 'disabled' : ''}>Simpan Profil Publik</button>
+        </div>
+      </form>
     </div>
 
     <div class="grid grid-2 section-gap">
@@ -1746,6 +1916,37 @@ async function viewSettings() {
       toast('Data contoh dimuat!');
       viewSettings();
     } catch (e) { toast(friendlyError(e), 'error'); }
+  });
+
+  // katalog publik
+  $('#public-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('#public-save');
+    if (btn.disabled) return;
+    setBtnLoading(btn, true, 'Menyimpan...');
+    const fd = new FormData(e.target);
+    try {
+      await withLoading('Menyimpan profil publik...', () => savePublicConfig({
+        sellerName: fd.get('sellerName'),
+        whatsapp: fd.get('whatsapp'),
+        area: fd.get('area'),
+        intro: fd.get('intro'),
+      }));
+      toast('Profil katalog publik tersimpan.');
+    } catch (err) {
+      toast(friendlyError(err), 'error');
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
+  $('#copy-public-url').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      toast('Link katalog disalin.');
+    } catch {
+      $('#public-url').select();
+      toast('Tekan dan tahan untuk menyalin link.', 'error');
+    }
   });
 
   $('#logout-settings').addEventListener('click', logout);

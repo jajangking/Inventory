@@ -32,7 +32,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, collection, doc, getDocs, getDoc, addDoc, updateDoc, deleteDoc,
-  writeBatch, serverTimestamp,
+  writeBatch, serverTimestamp, setDoc,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -140,6 +140,9 @@ function itemFromDoc(d) {
     notes: x.notes || '',
     photoRefs: Array.isArray(x.photoRefs) ? x.photoRefs : [],
     primaryPhotoIndex: Number(x.primaryPhotoIndex ?? 0),
+    published: x.published === true,
+    publicPrice: Number(x.publicPrice ?? 0),
+    publicStatus: x.publicStatus || 'tersedia',
     createdAt: ts(x.createdAt),
     updatedAt: ts(x.updatedAt),
     total_value: Number(x.qty ?? 1) * Number(x.value ?? 0),
@@ -185,7 +188,11 @@ export async function updateItem(id, data) {
 
 export async function deleteItem(id) {
   const snap = await withTimeout(getDoc(doc(db, 'users', requireUser().uid, 'items', id)));
-  const refs = snap.data()?.photoRefs || [];
+  const data = snap.data() || {};
+  if (data.published) {
+    try { await unpublishItem(id); } catch { /* tetap hapus data privat */ }
+  }
+  const refs = data.photoRefs || [];
   if (refs.length) await deletePhotos(refs);
   await withTimeout(deleteDoc(doc(db, 'users', requireUser().uid, 'items', id)));
 }
@@ -284,6 +291,86 @@ export async function deletePhotos(photoIds) {
   await Promise.all((photoIds || []).map(async (id) => {
     try { await withTimeout(deleteDoc(doc(db, 'users', requireUser().uid, 'photos', id))); } catch { /* abaikan */ }
   }));
+}
+
+// ---------------- katalog publik ----------------
+const PUBLIC_ITEMS = 'public_items';
+const PUBLIC_CONFIG = 'public_config';
+
+/** Pastikan dokumen pemilik katalog ada. Hanya membuat kalau belum ada. */
+async function ensurePublicOwner() {
+  const ref = doc(db, PUBLIC_CONFIG, 'site');
+  const snap = await withTimeout(getDoc(ref));
+  if (!snap.exists()) {
+    await withTimeout(setDoc(ref, {
+      ownerUid: requireUser().uid,
+      updatedAt: serverTimestamp(),
+    }, { merge: true }));
+  }
+}
+
+export async function getPublicConfig() {
+  const snap = await withTimeout(getDoc(doc(db, PUBLIC_CONFIG, 'site')), 8000);
+  return snap.exists() ? snap.data() : null;
+}
+
+export async function savePublicConfig(data) {
+  return withTimeout(setDoc(doc(db, PUBLIC_CONFIG, 'site'), {
+    ownerUid: requireUser().uid,
+    sellerName: String(data.sellerName || '').trim(),
+    whatsapp: String(data.whatsapp || '').replace(/\D/g, ''),
+    area: String(data.area || '').trim(),
+    intro: String(data.intro || '').trim(),
+    updatedAt: serverTimestamp(),
+  }, { merge: true }));
+}
+
+/**
+ * Terbitkan satu item ke koleksi publik.
+ * Yang disalin hanya field untuk pembeli. Lokasi, catatan, dan riwayat tidak ikut.
+ */
+export async function publishItem(item, { price = 0, status = 'tersedia', photos = [], cover = '' } = {}) {
+  await ensurePublicOwner();
+
+  const ref = doc(db, PUBLIC_ITEMS, item.id);
+  const existing = await withTimeout(getDoc(ref));
+  const payload = {
+    sourceItemId: item.id,
+    name: String(item.name || ''),
+    description: String(item.description || ''),
+    category: String(item.category || ''),
+    condition: String(item.condition || 'baik'),
+    price: Math.max(0, Number(price) || 0),
+    status: status === 'terjual' ? 'terjual' : 'tersedia',
+    cover: String(cover || ''),
+    photoCount: (photos || []).length,
+    updatedAt: serverTimestamp(),
+  };
+  if (!existing.exists()) payload.publishedAt = serverTimestamp();
+
+  const photosCol = collection(db, PUBLIC_ITEMS, item.id, 'photos');
+  const old = await withTimeout(getDocs(photosCol));
+
+  const batch = writeBatch(db);
+  batch.set(ref, payload, { merge: true });
+  old.docs.forEach((d) => batch.delete(d.ref));
+  for (let i = 0; i < (photos || []).length; i += 1) {
+    batch.set(doc(photosCol), {
+      data: photos[i],
+      order: i,
+      createdAt: serverTimestamp(),
+    });
+  }
+  await withTimeout(batch.commit());
+}
+
+export async function unpublishItem(itemId) {
+  const photosCol = collection(db, PUBLIC_ITEMS, itemId, 'photos');
+  const snap = await withTimeout(getDocs(photosCol));
+  const batch = writeBatch(db);
+  snap.docs.forEach((d) => batch.delete(d.ref));
+  batch.delete(doc(db, PUBLIC_ITEMS, itemId));
+  await withTimeout(batch.commit());
 }
 
 // ---------------- categories & locations ----------------
